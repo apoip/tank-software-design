@@ -39,6 +39,19 @@ public class LevelLayout {
         return height;
     }
 
+    public void requireCompatibleBackground(
+            int backgroundWidth,
+            int backgroundHeight
+    ) {
+        if (width != backgroundWidth || height != backgroundHeight) {
+            throw new IllegalArgumentException(
+                    "Level layout size " + width + "x" + height
+                            + " does not match background size "
+                            + backgroundWidth + "x" + backgroundHeight
+            );
+        }
+    }
+
     public GridPoint2 getPlayerPosition() {
         return new GridPoint2(playerPosition);
     }

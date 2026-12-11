@@ -9,14 +9,15 @@ public class Tank implements MovableObject, GameObject {
 
     private static final int DEFAULT_HEALTH = 100;
     private static final float DEFAULT_RELOAD_DURATION = 0.5f;
-    private static final float MEDIUM_STATE_MAX_HEALTH_RATIO = 0.70f;
-    private static final float MEDIUM_STATE_MIN_HEALTH_RATIO = 0.15f;
+    private static final float BULLET_MOVEMENT_DURATION = 0.12f;
+    private static final int BULLET_DAMAGE = 1;
 
     private final GridPoint2 coordinates;
     private final GridPoint2 destinationCoordinates;
     private final float movementDuration;
     private final float reloadDuration;
     private final int maxHealth;
+    private final TankStateFactory stateFactory;
 
     private float movementProgress = 1f;
     private float reloadTime;
@@ -30,7 +31,8 @@ public class Tank implements MovableObject, GameObject {
                 y,
                 movementDuration,
                 DEFAULT_HEALTH,
-                DEFAULT_RELOAD_DURATION
+                DEFAULT_RELOAD_DURATION,
+                new HealthBasedTankStateFactory()
         );
     }
 
@@ -40,6 +42,24 @@ public class Tank implements MovableObject, GameObject {
             float movementDuration,
             int health,
             float reloadDuration
+    ) {
+        this(
+                x,
+                y,
+                movementDuration,
+                health,
+                reloadDuration,
+                new HealthBasedTankStateFactory()
+        );
+    }
+
+    public Tank(
+            int x,
+            int y,
+            float movementDuration,
+            int health,
+            float reloadDuration,
+            TankStateFactory stateFactory
     ) {
         if (!(movementDuration > 0f)) {
             throw new IllegalArgumentException(
@@ -59,12 +79,19 @@ public class Tank implements MovableObject, GameObject {
             );
         }
 
+        if (stateFactory == null) {
+            throw new IllegalArgumentException(
+                    "State factory must not be null"
+            );
+        }
+
         coordinates = new GridPoint2(x, y);
         destinationCoordinates = new GridPoint2(coordinates);
         this.movementDuration = movementDuration;
         this.health = health;
         maxHealth = health;
         this.reloadDuration = reloadDuration;
+        this.stateFactory = stateFactory;
         updateState();
     }
 
@@ -120,7 +147,24 @@ public class Tank implements MovableObject, GameObject {
     }
 
     public void reload() {
-        reloadTime = reloadDuration;
+        reloadTime = state.getReloadDuration(reloadDuration);
+    }
+
+    public void shoot(GameField field) {
+        if (!canShoot()) {
+            return;
+        }
+
+        Bullet bullet = new Bullet(
+                direction.destinationFrom(coordinates),
+                direction,
+                BULLET_MOVEMENT_DURATION,
+                BULLET_DAMAGE
+        );
+
+        if (field.addBullet(this, bullet)) {
+            reload();
+        }
     }
 
     public void takeDamage(int damage) {
@@ -135,14 +179,12 @@ public class Tank implements MovableObject, GameObject {
     }
 
     private void updateState() {
-        float healthRatio = (float) health / maxHealth;
+        state = stateFactory.createState(health, maxHealth);
 
-        if (healthRatio > MEDIUM_STATE_MAX_HEALTH_RATIO) {
-            state = new LightTankState();
-        } else if (healthRatio >= MEDIUM_STATE_MIN_HEALTH_RATIO) {
-            state = new MediumTankState();
-        } else {
-            state = new HeavyTankState();
+        if (state == null) {
+            throw new IllegalStateException(
+                    "State factory returned null"
+            );
         }
     }
 
