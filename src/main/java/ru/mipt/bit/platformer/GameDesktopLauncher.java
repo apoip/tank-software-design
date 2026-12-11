@@ -86,7 +86,8 @@ public class GameDesktopLauncher implements ApplicationListener {
         fieldGraphics = new GameFieldGraphics(
                 field,
                 batch,
-                LEVEL_PATH
+                LEVEL_PATH,
+                layout
         );
 
         controlStrategies = new ArrayList<>();

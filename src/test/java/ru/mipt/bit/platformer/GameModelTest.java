@@ -194,6 +194,62 @@ public class GameModelTest {
     }
 
     @Test
+    public void repeatedMoveIsIgnoredUntilPreviousMoveFinishes() {
+        Tank tank = new Tank(1, 1, 0.4f);
+        GameField field = createField(
+                Collections.singletonList(tank),
+                Collections.emptyList(),
+                4,
+                4
+        );
+
+        field.moveTank(tank, Direction.RIGHT);
+        field.moveTank(tank, Direction.UP);
+
+        assertEquals(
+                new GridPoint2(2, 1),
+                tank.getDestinationCoordinates()
+        );
+        assertEquals(Direction.RIGHT, tank.getDirection());
+    }
+
+    @Test
+    public void fieldMovesTankInEveryDirection() {
+        for (Direction direction : Direction.values()) {
+            Tank tank = new Tank(2, 2, 0.4f);
+            GameField field = createField(
+                    Collections.singletonList(tank),
+                    Collections.emptyList(),
+                    5,
+                    5
+            );
+
+            field.moveTank(tank, direction);
+
+            assertEquals(
+                    direction.destinationFrom(new GridPoint2(2, 2)),
+                    tank.getDestinationCoordinates()
+            );
+        }
+    }
+
+    @Test
+    public void fieldMovesSubstituteMovableObject() {
+        StubMovableObject object = new StubMovableObject(1, 1);
+        GameField field = createField(
+                Collections.singletonList(object),
+                Collections.emptyList(),
+                4,
+                4
+        );
+
+        field.moveTank(object, Direction.UP);
+        object.update(1f);
+
+        assertEquals(new GridPoint2(1, 2), object.getCoordinates());
+    }
+
+    @Test
     public void fieldUpdatesEveryTank() {
         Tank firstTank = new Tank(0, 0, 0.4f);
         Tank secondTank = new Tank(2, 0, 0.4f);
@@ -253,6 +309,33 @@ public class GameModelTest {
         handler.handle();
 
         assertEquals(1, calls.get());
+    }
+
+    @Test
+    public void inputHandlerDoesNothingWithoutPressedKeys() {
+        AtomicInteger calls = new AtomicInteger();
+        InputHandler handler = new KeyboardInputHandler(key -> false);
+
+        handler.register(calls::incrementAndGet, 10, 20);
+        handler.handle();
+
+        assertEquals(0, calls.get());
+    }
+
+    @Test
+    public void inputHandlerRunsDifferentSimultaneousActions() {
+        AtomicInteger firstCalls = new AtomicInteger();
+        AtomicInteger secondCalls = new AtomicInteger();
+        InputHandler handler = new KeyboardInputHandler(
+                key -> key == 10 || key == 20
+        );
+
+        handler.register(firstCalls::incrementAndGet, 10);
+        handler.register(secondCalls::incrementAndGet, 20);
+        handler.handle();
+
+        assertEquals(1, firstCalls.get());
+        assertEquals(1, secondCalls.get());
     }
 
     @Test
@@ -491,6 +574,67 @@ public class GameModelTest {
     }
 
     @Test
+    public void tankStateControlsReloadDuration() {
+        TankState boostedState = new TankState() {
+            @Override
+            public float getMovementDuration(float baseDuration) {
+                return baseDuration;
+            }
+
+            @Override
+            public float getReloadDuration(float baseDuration) {
+                return baseDuration / 5f;
+            }
+
+            @Override
+            public boolean canShoot() {
+                return true;
+            }
+        };
+        Tank tank = new Tank(
+                1,
+                1,
+                0.4f,
+                100,
+                0.5f,
+                (health, maxHealth) -> boostedState
+        );
+        GameField field = createField(
+                Collections.singletonList(tank),
+                Collections.emptyList(),
+                8,
+                3
+        );
+
+        new ShootTankCommand(field, tank).execute();
+        assertFalse(tank.canShoot());
+
+        field.update(0.1f);
+
+        assertTrue(tank.canShoot());
+    }
+
+    @Test
+    public void tankEnteringBulletCellTakesDamageBeforeMoving() {
+        Tank target = new Tank(1, 0, 0.4f);
+        Tank shooter = new Tank(3, 1, 0.4f);
+        shooter.turn(Direction.LEFT);
+        GameField field = createField(
+                Arrays.asList(target, shooter),
+                Collections.emptyList(),
+                5,
+                3
+        );
+
+        field.shoot(shooter);
+        field.moveTank(target, Direction.UP);
+
+        assertEquals(99, target.getHealth());
+        assertFalse(target.isMoving());
+        assertFalse(containsBullet(field));
+    }
+
+    @Test
     public void fieldObserverReceivesInitialAddAndRemoveEvents() {
         Tank shooter = new Tank(1, 1, 0.4f);
         Tank target = new Tank(2, 1, 0.4f, 1, 0.5f);
@@ -595,6 +739,19 @@ public class GameModelTest {
         );
     }
 
+    @Test(expected = IllegalArgumentException.class)
+    public void levelLayoutRejectsBackgroundWithDifferentSize() {
+        LevelLayout layout = new LevelLayout(
+                3,
+                2,
+                new GridPoint2(0, 0),
+                Collections.emptyList(),
+                Collections.emptyList()
+        );
+
+        layout.requireCompatibleBackground(4, 2);
+    }
+
     @Test
     public void randomLevelSourceUsesUniqueCells() {
         LevelSource source = new RandomLevelSource(
@@ -661,5 +818,64 @@ public class GameModelTest {
         }
 
         return false;
+    }
+
+    private static final class StubMovableObject
+            implements MovableObject {
+
+        private final GridPoint2 coordinates;
+        private final GridPoint2 destination;
+        private Direction direction = Direction.RIGHT;
+        private float progress = 1f;
+
+        private StubMovableObject(int x, int y) {
+            coordinates = new GridPoint2(x, y);
+            destination = new GridPoint2(coordinates);
+        }
+
+        @Override
+        public boolean isMoving() {
+            return progress < 1f;
+        }
+
+        @Override
+        public void turn(Direction direction) {
+            this.direction = direction;
+        }
+
+        @Override
+        public void startMoving(GridPoint2 destination) {
+            this.destination.set(destination);
+            progress = 0f;
+        }
+
+        @Override
+        public void update(float deltaTime) {
+            progress = Math.min(1f, progress + deltaTime);
+
+            if (!isMoving()) {
+                coordinates.set(destination);
+            }
+        }
+
+        @Override
+        public GridPoint2 getCoordinates() {
+            return new GridPoint2(coordinates);
+        }
+
+        @Override
+        public GridPoint2 getDestinationCoordinates() {
+            return new GridPoint2(destination);
+        }
+
+        @Override
+        public float getMovementProgress() {
+            return progress;
+        }
+
+        @Override
+        public float getRotation() {
+            return direction.getRotation();
+        }
     }
 }

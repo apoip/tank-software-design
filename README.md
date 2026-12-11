@@ -29,7 +29,10 @@ Tank behaviour depends on its current health:
 
 The behaviour is implemented with `TankState` and the
 `LightTankState`, `MediumTankState` and `HeavyTankState`
-classes.
+classes. `TankStateFactory` is the extension point for a
+different state policy, such as a temporary booster. Both
+movement and reload duration are controlled through the
+state contract.
 
 `ToggleHealthBarsCommand` handles the L-key action.
 `HealthBarGraphicsDecorator` adds the health bar to
@@ -48,13 +51,13 @@ launching, rendering, keyboard input and level loading are
 infrastructure concerns.
 
 Ports are marked in Javadoc on `Command`, `LevelSource`,
-`InputHandler`, `TankControlStrategy`, `GameFieldObserver`
-and `GameObjectGraphics`. Their implementations are marked
-as adapters.
+`InputHandler`, `TankControlStrategy` and `GameFieldObserver`.
+Their implementations are marked as adapters.
 
-`GameObjectGraphics` still depends directly on LibGDX
-types. A stricter ports-and-adapters design would add a
-rendering port without `Batch` or `Disposable`. The launcher
-also reads files and time through `Gdx`; separate asset and
-clock ports would remove those infrastructure dependencies
-from the composition code.
+`GameObjectGraphics` is an internal infrastructure rendering
+abstraction rather than an application port because it depends
+directly on LibGDX `Batch` and `Disposable` types. A stricter
+ports-and-adapters design would introduce a rendering port that
+does not expose those types. The launcher also reads files and
+time through `Gdx`; separate asset and clock ports would remove
+those infrastructure dependencies from the composition code.

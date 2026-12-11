@@ -37,10 +37,32 @@ public class GameFieldGraphics
             Batch batch,
             String levelPath
     ) {
+        this(field, batch, levelPath, null);
+    }
+
+    public GameFieldGraphics(
+            GameField field,
+            Batch batch,
+            String levelPath,
+            LevelLayout layout
+    ) {
         this.field = field;
         level = new TmxMapLoader().load(levelPath);
         renderer = createSingleLayerMapRenderer(level, batch);
         groundLayer = getSingleLayer(level);
+
+        if (layout != null) {
+            try {
+                layout.requireCompatibleBackground(
+                        groundLayer.getWidth(),
+                        groundLayer.getHeight()
+                );
+            } catch (IllegalArgumentException exception) {
+                level.dispose();
+                throw exception;
+            }
+        }
+
         graphics = new LinkedHashMap<>();
         healthBarVisibility = new HealthBarVisibility();
         field.addObserver(this);

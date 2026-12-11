@@ -15,6 +15,6 @@ public class ShootTankCommand implements Command {
 
     @Override
     public void execute() {
-        field.shoot(tank);
+        tank.shoot(field);
     }
 }

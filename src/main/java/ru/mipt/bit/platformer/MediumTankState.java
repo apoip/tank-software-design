@@ -13,6 +13,11 @@ public final class MediumTankState implements TankState {
     }
 
     @Override
+    public float getReloadDuration(float baseReloadDuration) {
+        return baseReloadDuration;
+    }
+
+    @Override
     public boolean canShoot() {
         return true;
     }

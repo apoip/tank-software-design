@@ -12,9 +12,6 @@ import java.util.List;
  */
 public class GameField {
 
-    private static final float BULLET_MOVEMENT_DURATION = 0.12f;
-    private static final int BULLET_DAMAGE = 1;
-
     private final List<MovableObject> tanks;
     private final List<Obstacle> obstacles;
     private final List<GameObject> objects;
@@ -95,41 +92,39 @@ public class GameField {
         if (isInside(destination)
                 && !isOccupiedByObstacle(destination)
                 && !isOccupiedByTank(destination, tank)) {
+            if (resolveTankBulletCollision(tank, destination)) {
+                return;
+            }
+
             tank.startMoving(destination);
         }
     }
 
     public void shoot(Tank tank) {
-        if (!tanks.contains(tank) || !tank.canShoot()) {
-            return;
+        tank.shoot(this);
+    }
+
+    boolean addBullet(Tank shooter, Bullet bullet) {
+        if (!tanks.contains(shooter)
+                || !isInside(bullet.getCoordinates())) {
+            return false;
         }
-
-        tank.reload();
-
-        GridPoint2 start = tank.getDirection().destinationFrom(
-                tank.getCoordinates()
-        );
-
-        if (!isInside(start)) {
-            return;
-        }
-
-        Bullet bullet = new Bullet(
-                start,
-                tank.getDirection(),
-                BULLET_MOVEMENT_DURATION,
-                BULLET_DAMAGE
-        );
 
         addObject(bullet);
 
         if (!resolveBulletCollision(bullet)) {
             startBulletStep(bullet);
         }
+
+        return true;
     }
 
     void advanceBullet(Bullet bullet, float deltaTime) {
         if (!objects.contains(bullet)) {
+            return;
+        }
+
+        if (resolveBulletCollision(bullet)) {
             return;
         }
 
@@ -139,6 +134,30 @@ public class GameField {
                 && !resolveBulletCollision(bullet)) {
             startBulletStep(bullet);
         }
+    }
+
+    private boolean resolveTankBulletCollision(
+            MovableObject movingTank,
+            GridPoint2 destination
+    ) {
+        Bullet bullet = findBulletAt(destination, null);
+
+        if (bullet == null) {
+            return false;
+        }
+
+        removeObject(bullet);
+
+        if (movingTank instanceof Tank) {
+            Tank damagedTank = (Tank) movingTank;
+            damagedTank.takeDamage(bullet.getDamage());
+
+            if (!damagedTank.isAlive()) {
+                removeObject(damagedTank);
+            }
+        }
+
+        return true;
     }
 
     private void startBulletStep(Bullet bullet) {
